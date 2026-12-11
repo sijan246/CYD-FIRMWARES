@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H@N-CYD-GBC web flasher: Game Boy, GBC and NES for CYD boards ESP32-2432S024, ESP32-2432S028, CYD2USB, JC2432W328, ESP32-2432S032, ESP32-3248S035 and Elecrow CrowPanel 2.4/2.8</title>
+<meta name="description" content="Flash the H@N-CYD-GBC Game Boy, Game Boy Color and NES emulator to a Cheap Yellow Display (CYD) from your browser: ESP32-2432S024C/R, ESP32-2432S028R/C, CYD2USB, ESP32-2432S032C/R/N, ESP32-3248S035C/R, JC2432W328C, ESP32-2432S024N and the Elecrow CrowPanel ESP32 2.4" / 2.8".">
+<style>
+  /* Palette and type taken from hackatnight.com, so the flasher looks like part of
+     the same site rather than a separate tool: black ground, deep-blue panels, cyan
+     accent, Tahoma, and square corners throughout. */
+  :root {
+    --bg: #000000; --panel: #032d63; --hilite: #386bb8; --accent: #7ce8ff;
+    --bronze: #4a78c2; --text: #eef6ff; --dim: #9ec0eb; --warn: #ffd166;
+    --danger: #ff6b8b; --strip: #090c18; --strip-border: #3a4272;
+    --input-bg: #000000; --input-border: #4b558a;
+    --btn-bg: #030612; --btn-border: #2a4880; --btn-hover: #0a1838;
+    --frame: #d0d7e5;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.55 Tahoma, "MS Sans Serif", Geneva, Verdana, sans-serif; }
+  header { background: var(--bg); border-bottom: 1px solid var(--strip-border); padding: 18px 24px; }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: .5px; color: var(--accent); }
+  header p { margin: 4px 0 0; color: var(--dim); }
+  main { max-width: 900px; margin: 0 auto; padding: 24px; }
+  .hero { display: block; width: 100%; max-width: 640px; margin: 0 auto 24px; border-radius: 0; image-rendering: pixelated; }
+  .warn { background: #241b05; border: 1px solid var(--warn); color: var(--warn); padding: 14px 18px; margin-bottom: 24px; }
+  .warn strong { color: #fff0c2; }
+  .builds { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-bottom: 28px; }
+  .card { background: var(--panel); border: 1px solid var(--hilite); border-radius: 0; padding: 18px 20px; }
+  .card h2 { margin: 0 0 6px; font-size: 20px; }
+  .card ul { padding-left: 20px; color: var(--dim); margin: 8px 0 16px; }
+  .btn {
+    background: var(--btn-bg); color: var(--text); border: 1px solid var(--btn-border);
+    padding: 9px 18px; font: inherit; cursor: pointer;
+  }
+  .btn:hover { background: var(--btn-hover); border-color: var(--accent); }
+  .btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn:disabled:hover { background: var(--btn-bg); border-color: var(--btn-border); }
+  .unsupported { color: var(--danger); }
+  h3 { color: var(--accent); margin-top: 28px; }
+  ol li { margin-bottom: 6px; }
+  code { background: var(--panel); padding: 1px 6px; border-radius: 0; }
+  a { color: var(--accent); }
+  footer { color: var(--dim); text-align: center; padding: 24px; font-size: 14px; }
+  .send { background: var(--panel); border: 1px solid var(--hilite); border-radius: 0; padding: 18px 20px; margin: 28px 0; }
+  .send h2 { margin: 0 0 4px; font-size: 22px; }
+  .send .sub { color: var(--dim); margin: 0 0 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 10px 0; }
+  .row label { color: var(--dim); }
+  /* The browser's own arrow is drawn in its own colors and will not match a black
+     panel, so the control is reset and given one that does. */
+  select {
+    appearance: none; -webkit-appearance: none;
+    background: var(--input-bg) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'><path d='M0 0l5 6 5-6z' fill='%237ce8ff'/></svg>") no-repeat right 11px center;
+    background-size: 10px 6px;
+    color: var(--text); border: 1px solid var(--input-border);
+    padding: 9px 34px 9px 11px; font: inherit; max-width: 100%;
+    text-overflow: ellipsis;
+  }
+  select:hover { border-color: var(--accent); }
+  select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  select option { background: #03122b; color: var(--text); }
+  input[type=text] {
+    background: var(--input-bg); color: var(--text); border: 1px solid var(--input-border);
+    padding: 9px 11px; font: inherit;
+  }
+  input[type=text]:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  #status { color: var(--accent); }
+  #status.err { color: var(--danger); }
+  #drop { border: 2px dashed var(--hilite); border-radius: 0; padding: 26px 16px; text-align: center; color: var(--dim); margin: 12px 0; cursor: pointer; }
+  #drop.over { border-color: var(--accent); background: #04173a; color: var(--text); }
+  #drop.off { opacity: .45; pointer-events: none; }
+  #queue { list-style: none; padding: 0; margin: 8px 0 0; }
+  #queue li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--hilite); }
+  #queue .to { color: var(--dim); font-size: 13px; grid-column: 1; word-break: break-all; }
+  #queue .st { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--dim); font-size: 14px; white-space: nowrap; }
+  #queue .st.done { color: #7ef0a0; } #queue .st.fail { color: var(--danger); }
+  #queue progress { grid-column: 1 / span 2; width: 100%; height: 6px; accent-color: var(--accent); }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: 0; max-width: 420px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .demo { border-top: 1px solid var(--hilite); margin-top: 18px; padding-top: 14px; }
+  .demo h3 { margin: 0 0 4px; }
+  .demo .shots { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; }
+  .demo .shots img { border-radius: 0; image-rendering: pixelated; max-width: 100%; }
+  .support { background: var(--panel); border: 1px solid var(--hilite); border-radius: 0; padding: 18px 20px; margin: 0 0 28px; }
+  .support h2 { margin: 0 0 4px; font-size: 22px; }
+  .tablewrap { overflow-x: auto; }
+  table.boards { border-collapse: collapse; width: 100%; font-size: 14px; }
+  table.boards th, table.boards td { padding: 6px 3px; border-top: 1px solid var(--hilite); text-align: center; white-space: nowrap; }
+  table.boards th { color: var(--dim); font-weight: 600; border-top: 0; white-space: normal; font-size: 13px; vertical-align: bottom; }
+  table.boards td:first-child, table.boards th:first-child { text-align: left; white-space: normal; width: 1%; }
+  table.boards th { font-size: 12px; line-height: 1.25; }
+  table.boards td small { color: var(--dim); }
+  .y { color: #7ef0a0; font-weight: 700; } .n { color: var(--danger); font-weight: 700; } .u { color: var(--warn); font-weight: 700; }
+  .pick { background: var(--panel); border: 1px solid var(--hilite); border-radius: 0; padding: 14px 16px; }
+  .pickhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 10px; }
+  .pickhead h2 { margin: 0; font-size: 19px; }
+  .picknote { color: var(--dim); font-size: 13px; }
+  /* The cards are about 240 px wide, and the two buttons cannot shrink below their
+     labels, so a dropdown sharing the line with them was squeezed down to its arrow.
+     It gets the line to itself and the buttons share the one beneath. */
+  .pickrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pickrow select { flex: 1 1 100%; min-width: 0; }
+  .pickrow .btn { flex: 1 1 auto; }
+  .btn.small { padding: 7px 12px; font-size: 14px; white-space: nowrap; }
+  .btn.ghost { background: transparent; }
+  .btn.ghost:hover { background: var(--hilite); }
+  .pickfoot { grid-column: 1 / -1; color: var(--dim); margin: 0; font-size: 14px; }
+  .local { grid-column: 1 / -1; }
+  .local .pickrow { margin-top: 8px; }
+  #localFiles { flex: 1 1 100%; min-width: 0; color: var(--dim); font: inherit; font-size: 14px; }
+  #localFiles::file-selector-button {
+    background: var(--btn-bg); color: var(--text); border: 1px solid var(--btn-border);
+    padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; margin-right: 10px;
+  }
+  #localFiles::file-selector-button:hover { background: var(--btn-hover); border-color: var(--accent); }
+  #localList { margin-top: 8px; display: grid; gap: 6px; }
+  #localList .f { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+  #localList .f span { color: var(--dim); flex: 1 1 auto; }
+  #localList .f input { width: 110px; background: var(--bg); color: var(--text);
+    border: 1px solid var(--hilite); border-radius: 0; padding: 4px 6px; font: inherit; font-size: 14px; }
+  .erase { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .erase input { width: 16px; height: 16px; }
+  .boards details { margin-top: 2px; }
+  .boards summary { color: var(--dim); font-size: 13px; cursor: pointer; font-weight: normal; }
+  .boards details ul { margin: 6px 0 2px; padding-left: 18px; color: var(--dim); font-size: 13px; font-weight: normal; }
+  .serial { background: var(--panel); border: 1px solid var(--hilite); border-radius: 0; padding: 18px 20px; margin: 28px 0; }
+  .serial h2 { margin: 0 0 4px; font-size: 22px; }
+  .serial .sub { color: var(--dim); margin: 0 0 14px; }
+  #serialLog { background: var(--strip); border: 1px solid var(--strip-border); height: 260px; overflow: auto;
+    margin: 12px 0 0; padding: 10px 12px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #cfe3d4; white-space: pre-wrap; word-break: break-word; }
+  .cmdrow { display: flex; gap: 8px; margin: 10px 0 0; }
+  .cmdrow input { flex: 1 1 auto; min-width: 0; font-size: 14px; }
+  .cmdhint { color: var(--dim); font-size: 13px; margin: 8px 0 0; }
+  #serialState { color: var(--dim); }
+  #serialState.on { color: #7ef0a0; }
+  #serialState.err { color: var(--danger); }
+  .legend { color: var(--dim); font-size: 14px; margin: 10px 0 0; }
+
+  /* The chassis. hackatnight.com puts everything inside a framed window - light outer
+     frame, gradient title bar, a strip of readouts, and a status line along the bottom -
+     and without it the tool sat loose on the page instead of looking like part of the
+     site. The workspace is kept black rather than the site's bright blue viewport: the
+     panels in here are deep blue already, and blue on blue is hard to read. */
+  body { padding: 14px; }
+  .win { max-width: 1000px; margin: 0 auto; border: 1px solid var(--frame); background: #000; }
+  .titlebar {
+    background: linear-gradient(90deg, #8486eb, #5b5dc7); color: #fff;
+    font-size: 12px; font-weight: 700; padding: 4px 10px; border-bottom: 1px solid #000;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .titlebar .mid { flex: 1 1 auto; text-align: center; letter-spacing: .5px; }
+  .titlebar .x { opacity: .85; }
+  .strip {
+    background: var(--strip); border-bottom: 1px solid var(--strip-border);
+    padding: 6px 10px; font-size: 12px; color: var(--dim);
+    display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center;
+  }
+  .strip b { color: var(--accent); font-weight: 400; }
+  .workspace { padding: 6px; }
+  .statusbar {
+    background: #000; border-top: 1px solid var(--strip-border); padding: 4px 10px;
+    font-size: 11px; color: var(--dim); display: flex; flex-wrap: wrap;
+    justify-content: space-between; gap: 4px 12px;
+  }
+  @media (max-width: 560px) { body { padding: 0; } .win { border-left: 0; border-right: 0; } }
+
+  /* Every panel is a tool with its own title bar, the way each area of the site is:
+     a numbered label on the left, a status tag on the right. The negative margins pull
+     the bar out to the panel's edges, so it reads as a bar rather than a line of text -
+     which is why each panel kind repeats them to match its own padding. */
+  .card-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    background: var(--strip); border-bottom: 1px solid var(--strip-border);
+    font-size: 10px; letter-spacing: .5px; text-transform: uppercase; color: var(--dim);
+    padding: 6px 12px;
+  }
+  .warn > .card-head { margin: -14px -18px 14px; }
+  .pick > .card-head { margin: -14px -16px 12px; }
+  .serial > .card-head, .support > .card-head, .send > .card-head { margin: -18px -20px 16px; }
+  .tag { border: 1px solid var(--accent); color: var(--accent); padding: 1px 6px;
+         font-size: 9px; font-weight: 700; white-space: nowrap; letter-spacing: .3px; }
+  .tag-muted { border-color: var(--dim); color: var(--dim); }
+  .tag-danger { border-color: var(--danger); color: var(--danger); }
+  .tag-warn { border-color: var(--warn); color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="titlebar">
+    <span>&raquo; [v<span id="verTitle">-</span>]</span>
+    <span class="mid">H@N-CYD-GBC // web flasher</span>
+    <span class="x">&#10005;</span>
+  </div>
+  <div class="strip">
+    <span>board: <b>pick one below</b></span>
+    <span>link: <b>USB serial</b></span>
+    <span>flash: <b>from this page</b></span>
+  </div>
+  <div class="workspace">
+<header>
+  <h1>H@N-CYD-GBC</h1>
+  <p>Game Boy, Game Boy Color and NES on the ESP32 "Cheap Yellow Display". Version 2.32.0. <a href="#send" style="color:#c8d6e2">Send games over USB ↓</a></p>
+</header>
+<main>
+  <canvas class="hero" id="hero" width="320" height="140"
+          aria-label="The wireframe H@N logo turning over a starfield, cycling through the board's four themes"></canvas>
+  <noscript><img class="hero" src="images/boot.gif" alt="The wireframe H@N boot screen"></noscript>
+  <script>
+    // One version string on the page, read from the line under the title: the chassis
+    // shows it twice more, and three hand-edited copies would drift the moment one
+    // release updated only the one the release check knows about.
+    document.addEventListener('DOMContentLoaded', () => {
+      const v = (document.body.innerText.match(/Version\s+(\d+(?:\.\d+)*)/) || [])[1] || '';
+      for (const id of ['verTitle', 'verFoot']) {
+        const e = document.getElementById(id);
+        if (e) e.textContent = v;
+      }
+      const seen = new Set();
+      for (const s of document.querySelectorAll('#sel-tested option, #sel-testing option, #sel-untested option'))
+        if (s.value) seen.add(s.value);
+      const c = document.getElementById('imgCount');
+      if (c) c.textContent = String(seen.size);
+    });
+  </script>
+  <script type="module">
+    // Its own module on purpose: importing this alongside the flasher meant a failed
+    // send.js took the banner down with it, which is how a transient 503 during a
+    // deploy left an empty black box at the top of the page.
+    import { startHero } from './hero.js';
+    const h = document.getElementById('hero');
+    if (h && h.getContext) startHero(h);
+  </script>
+
+  <div class="warn">
+    <div class="card-head"><span>01 // read me</span><span class="tag tag-warn">before you flash</span></div>
+    <strong>Pick the build for your exact board</strong> (the model number is printed on the back). The
+    ESP32-2432S024C (2.4", capacitive touch) is the main, tested board; the others are new and need testers.
+    <strong>2.4":</strong> the last letter says the touch type: C = capacitive, R = resistive.
+    <strong>2.8":</strong> R with one micro-USB port, the two-USB "CYD2USB", or C = capacitive (6-wire touch
+    ribbon instead of 4). <strong>3.2" (ESP32-2432S032) and 3.5" (ESP32-3248S035):</strong> again C = capacitive,
+    R = resistive, N = no touch screen (needs a Bluetooth controller). <strong>JC2432W328C:</strong> a 2.8" capacitive
+    board with the model number on the back. <strong>Elecrow CrowPanel ESP32 2.4" / 2.8":</strong> one build for both
+    (the ESP32-WROOM versions, not the "Advance" ESP32-S3 ones). <strong>ESP32-2432S028R Plus</strong> (USB-C, ESP32-WROOM-32E,
+    sold in NerdMiner kits): use its own build, not the 2.8" R one. <strong>E32R28T</strong> (LCDWiki 2.8" ESP32-32E,
+    printed "ESP32-32E ZLX", USB-C): use its own build too. Its speaker connector (CN1) may be missing: solder the speaker across the two small inner pads, not to ground. Other boards won't work. Flashing replaces whatever is on the board now.
+  </div>
+
+  <div class="builds">
+    <div class="pick">
+      <div class="card-head"><span>02 // tested</span><span class="tag">ready</span></div>
+      <div class="pickhead"><h2>Tested</h2><span class="picknote">confirmed on real hardware</span></div>
+      <div class="pickrow">
+        <select id="sel-tested" aria-label="Tested board">
+          <option value="firmware/manifest-CrowPanel-2.4-2.8.json">Elecrow CrowPanel ESP32 HMI 2.4&quot; or 2.8&quot; - CrowPanel 2.4&quot; / 2.8&quot;</option>
+          <option value="firmware/manifest-BT.json">ESP32-2432S024C - Bluetooth</option>
+          <option value="firmware/manifest-touch.json">ESP32-2432S024C - Touch only</option>
+        </select>
+        <button class="btn small" id="fl-tested">Flash now</button>
+        <button class="btn small ghost" id="dl-tested">Download .bin</button>
+      </div>
+    </div>
+    <div class="pick">
+      <div class="card-head"><span>03 // testing</span><span class="tag tag-warn">in progress</span></div>
+      <div class="pickhead"><h2>Testing now</h2><span class="picknote">being worked on right now</span></div>
+      <div class="pickrow">
+        <select id="sel-testing" aria-label="Testing now board">
+          <option value="firmware/manifest-E32R28T.json">E32R28T - LCDWiki 2.8&quot; ESP32-32E</option>
+        </select>
+        <button class="btn small" id="fl-testing">Flash now</button>
+        <button class="btn small ghost" id="dl-testing">Download .bin</button>
+      </div>
+    </div>
+    <div class="pick">
+      <div class="card-head"><span>04 // untested</span><span class="tag tag-muted">needs testers</span></div>
+      <div class="pickhead"><h2>Not tested</h2><span class="picknote">built in, nobody has tried it yet</span></div>
+      <div class="pickrow">
+        <select id="sel-untested" aria-label="Not tested board">
+          <option value="firmware/manifest-2432S024R.json">ESP32-2432S024R - 2.4&quot; resistive</option>
+          <option value="firmware/manifest-2432S028R.json">ESP32-2432S028R - 2.8&quot; CYD</option>
+          <option value="firmware/manifest-2432S028-2USB.json">ESP32-2432S028 with two USB ports - 2.8&quot; CYD2USB</option>
+          <option value="firmware/manifest-2432S028C.json">ESP32-2432S028C - 2.8&quot; capacitive</option>
+          <option value="firmware/manifest-2432S028R-Plus.json">ESP32-2432S028R Plus - 2.8&quot; R Plus</option>
+          <option value="firmware/manifest-2432S032R.json">ESP32-2432S032R - 3.2&quot; resistive</option>
+          <option value="firmware/manifest-2432S032C.json">ESP32-2432S032C - 3.2&quot; capacitive</option>
+          <option value="firmware/manifest-3248S035R.json">ESP32-3248S035R - 3.5&quot; resistive</option>
+          <option value="firmware/manifest-3248S035C.json">ESP32-3248S035C - 3.5&quot; capacitive</option>
+          <option value="firmware/manifest-JC2432W328C.json">JC2432W328C - 2.8&quot; JC2432W328C</option>
+          <option value="firmware/manifest-2432S024N.json">ESP32-2432S024N - 2.4&quot; no touch</option>
+          <option value="firmware/manifest-2432S032N.json">ESP32-2432S032N - 3.2&quot; no touch</option>
+        </select>
+        <button class="btn small" id="fl-untested">Flash now</button>
+        <button class="btn small ghost" id="dl-untested">Download .bin</button>
+      </div>
+    </div>
+    <div class="pick local">
+      <div class="card-head"><span>05 // local files</span><span class="tag tag-muted">optional</span></div>
+      <label for="localFiles"><strong>Or flash files from your computer</strong>
+        <span class="picknote">for a local build, or to put a board back to the firmware it came with</span></label>
+      <div class="pickrow">
+        <input type="file" id="localFiles" multiple accept=".bin">
+        <button class="btn small" id="fl-local" disabled>Flash files</button>
+      </div>
+      <div id="localList"></div>
+    </div>
+    <label class="pickfoot erase"><input type="checkbox" id="eraseFirst"> Erase the whole flash first
+      <span class="picknote">(wipes saved games and settings; leave off for an update)</span></label>
+    <p class="pickfoot">Pick your board, then <strong>Flash now</strong>. What each board does and doesn't support is in
+      <a href="#boards">Supported boards</a> below, with the per-board notes.</p>
+  </div>
+
+  <section class="serial" id="serial">
+    <div class="card-head"><span>06 // serial monitor</span><span class="tag">usb cable</span></div>
+    <h2>Serial monitor</h2>
+    <p class="sub">The board's log, live from its USB cable. Useful for reporting a problem: connect, reproduce it, then copy the text.</p>
+    <div class="row">
+      <button class="btn" id="serConnect">Connect</button>
+      <button class="btn" id="serDisconnect" disabled>Disconnect</button>
+      <label for="serBaud">Speed</label>
+      <select id="serBaud">
+        <option value="921600" selected>921600 (this firmware)</option>
+        <option value="115200">115200</option>
+      </select>
+      <button class="btn" id="serCopy">Copy</button>
+      <button class="btn" id="serClear">Clear</button>
+      <span id="serialState">not connected</span>
+    </div>
+    <pre id="serialLog" aria-live="polite"></pre>
+    <form class="cmdrow" id="serCmdRow">
+      <input type="text" id="serCmd" autocomplete="off" spellcheck="false"
+             placeholder="HNX HELLO" aria-label="Command to send to the board">
+      <button class="btn small" id="serSend" type="submit">Send</button>
+    </form>
+    <p class="cmdhint">Sent with a newline, and echoed above with a &gt;. The board only listens for
+      commands on its USB transfer screen: from the game list send <code>HNX HELLO</code> first, which opens it.
+      Then <code>HNX INFO</code>, <code>HNX LIST /Roms</code>, <code>HNX STAT /Roms/GB/game.gb</code>,
+      <code>HNX CALCLR</code>, <code>HNX RMDEMOS</code>, <code>HNX DEFAULTS</code>, <code>HNX REBOOT</code>
+      or <code>HNX BYE</code> to leave.</p>
+
+  </section>
+
+  <section class="serial" id="tools">
+    <div class="card-head"><span>07 // board tools</span><span class="tag tag-danger">changes the board</span></div>
+    <h2>Board tools</h2>
+    <p class="sub" style="margin:0 0 10px">For when the screen itself is the problem - an unreadable display
+      setting, or a touch calibration that puts every tap in the wrong place. The board answers over the
+      cable, and what it says appears in the log above.</p>
+    <div class="row">
+      <button class="btn small" id="tool-info">Board info</button>
+      <button class="btn small" id="tool-calclr">Clear touch calibration</button>
+      <button class="btn small" id="tool-defaults">Clear all settings</button>
+      <button class="btn small" id="tool-rmdemos">Remove demo games</button>
+      <button class="btn small" id="tool-reboot">Restart board</button>
+      <span id="toolState"></span>
+    </div>
+  </section>
+
+  <section class="support" id="boards">
+    <div class="card-head"><span>08 // supported boards</span><span class="tag tag-muted">reference</span></div>
+    <h2>Supported boards</h2>
+    <p class="sub" style="color:var(--dim);margin:0 0 12px">What works on each build, and whether it has been tried on a real board.</p>
+    <div class="tablewrap">
+      <table class="boards">
+        <thead><tr><th>Board</th><th>Display</th><th>Touch</th><th>PS4 controller</th><th>Other controllers</th><th>Sound</th><th>SD card</th><th>USB transfer</th><th>Landscape</th><th>Fills screen</th><th>Tested</th></tr></thead>
+        <tbody>
+          <tr><td>Elecrow CrowPanel 2.4" / 2.8"<details><summary>notes</summary><ul><li>Elecrow CrowPanel ESP32 HMI 2.4&quot; or 2.8&quot; (DIS03024H), and the same board sold as the ESP32 Solo Miner LCD (DHM04624D)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Asks you to calibrate the touch screen on first start; BOOT skips it, and then works the menus on its own</li><li>Touch needs 2.20.0 or later: this board’s touch chip answers on GPIO4, not GPIO12 like the CrowPanel — <a href="https://github.com/hackatnight/HAN-CYD-GBC/blob/main/docs/elecrow-esp32-solo-miner-2.4-touch.md">what went wrong and how to fix it in your own code</a></li><li>No LED settings (this board has no RGB LED)</li><li>Overwrites whatever the board shipped with - an LVGL demo on some units, NMMiner on others</li><li>Confirmed on a real Solo Miner (DHM04624D): touch, PS4 and Stadia controllers, sound, SD card, landscape and sending games over USB</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td></tr>
+          <tr><td>ESP32-2432S024C <small>Bluetooth</small><details><summary>notes</summary><ul><li>ESP32-2432S024C (2.4&quot;)</li><li>Pairs PS4, PS5, Xbox, Switch Pro, 8BitDo and more</li><li>Landscape by default; touch works too</li><li>2.8 MB of flash for games</li></ul></details></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td></tr>
+          <tr><td>ESP32-2432S024C <small>touch only</small><details><summary>notes</summary><ul><li>ESP32-2432S024C (2.4&quot;)</li><li>On-screen buttons, portrait</li><li>No Bluetooth</li><li>3.25 MB of flash for games</li></ul></details></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td><td><span class="n" title="Not supported">✘</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td></tr>
+          <tr><td>E32R28T <small>2.8" ESP32-32E</small><details><summary>notes</summary><ul><li>LCDWiki 2.8" ESP32-32E (USB-C, WROOM-32E, printed "ESP32-32E ZLX")</li><li>Speaker: CN1 may have no connector fitted. Solder the speaker across the two small inner pads, either way round. Not to the large outer (ground) pads: that plays quieter and can damage the amp</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Set up for its LED pins (22/16/17) and speaker switch (GPIO4 low)</li><li>Asks you to calibrate the touch screen on first start; BOOT skips it, and then works the menus on its own</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-2432S024R<details><summary>notes</summary><ul><li>ESP32-2432S024R (2.4&quot;, resistive)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Asks you to calibrate the touch screen on first start; BOOT skips it, and then works the menus on its own</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-2432S028R<details><summary>notes</summary><ul><li>ESP32-2432S028R (2.8&quot;, one USB port)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Asks you to calibrate the touch screen on first start; BOOT skips it, and then works the menus on its own</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-2432S028 <small>CYD2USB</small><details><summary>notes</summary><ul><li>ESP32-2432S028 with two USB ports (micro-USB + USB-C)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Wrong colors? <em>Setup → Display &amp; touch → Screen chip</em></li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-2432S028R <small>Plus</small><details><summary>notes</summary><ul><li>ESP32-2432S028R Plus (USB-C, WROOM-32E, NerdMiner kits)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Set up for its ST7789 screen, LED pins and speaker switch</li><li>Asks you to calibrate the touch screen on first start; BOOT skips it, and then works the menus on its own</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-2432S028C<details><summary>notes</summary><ul><li>ESP32-2432S028C (2.8&quot;, capacitive)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Finds its touch chip (CST820 or GT911) by itself</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-2432S032R<details><summary>notes</summary><ul><li>ESP32-2432S032R (3.2&quot;, resistive)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Asks you to calibrate the touch screen on first start; BOOT skips it, and then works the menus on its own</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-2432S032C<details><summary>notes</summary><ul><li>ESP32-2432S032C (3.2&quot;, capacitive)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Finds its touch chip (GT911 or CST820) by itself</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-3248S035R<details><summary>notes</summary><ul><li>ESP32-3248S035R (3.5&quot;, resistive)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Shows the 240×320 picture in the middle of the screen for now</li><li>Asks you to calibrate the touch screen on first start; BOOT skips it, and then works the menus on its own</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="n" title="Not supported">✘</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-3248S035C<details><summary>notes</summary><ul><li>ESP32-3248S035C (3.5&quot;, capacitive)</li><li>Touch + Bluetooth controllers, starts in portrait</li><li>Shows the 240×320 picture in the middle of the screen for now</li><li>Finds its touch chip (GT911 or CST820) by itself</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="n" title="Not supported">✘</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>JC2432W328C<details><summary>notes</summary><ul><li>JC2432W328C (2.8&quot;, capacitive)</li><li>Touch + Bluetooth controllers, starts in landscape</li><li>Asks you to calibrate the touch screen on first start; BOOT skips it, and then works the menus on its own</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-2432S024N <small>no touch</small><details><summary>notes</summary><ul><li>ESP32-2432S024N (2.4&quot;, no touch screen)</li><li>Needs a Bluetooth controller to play</li><li>Shows how to pair on the game list; the BOOT button works the menus until then</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="n" title="Not supported">✘</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          <tr><td>ESP32-2432S032N <small>no touch</small><details><summary>notes</summary><ul><li>ESP32-2432S032N (3.2&quot;, no touch screen)</li><li>Needs a Bluetooth controller to play</li><li>Shows how to pair on the game list; the BOOT button works the menus until then</li><li><a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a></li></ul></details></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="n" title="Not supported">✘</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="u" title="Built in, not tested on hardware yet">?</span></td><td><span class="y" title="Works (tested on hardware)">✔</span></td><td><span class="n" title="Not supported">✘</span></td></tr>
+          
+        </tbody>
+      </table>
+    </div>
+    <p class="legend"><span class="y" title="Works (tested on hardware)">✔</span> works, tested on a real board &nbsp; <span class="u" title="Built in, not tested on hardware yet">?</span> built in, not tested on hardware yet &nbsp; <span class="n" title="Not supported">✘</span> doesn't work / not supported.
+      Landscape needs a controller, so the touch-only build stays in portrait. Other controllers (PS5, Xbox, Switch Pro, 8BitDo, Stadia, Android pads,
+      including BLE ones) came in 2.15.0; a PS4 and a Stadia controller are confirmed on the E32R28T. The 3.5" boards show the 240×320 picture in the middle of their 320×480 screen for now.
+      The no-touch (N) boards have no touch screen, so Touch is ✘ and they need a Bluetooth controller.
+      Tried one? <a href="https://github.com/hackatnight/HAN-CYD-GBC/issues/new?template=board-test.md">Tell us how it went</a> and the table gets updated.</p>
+  </section>
+
+
+
+  <section class="send" id="send">
+    <div class="card-head"><span>09 // send games</span><span class="tag">usb cable</span></div>
+    <h2>Send games over USB</h2>
+    <p class="sub">Copy games to the board's SD card without taking the card out. Each game goes into
+      <code>/Roms/GB</code>, <code>/Roms/GBC</code> or <code>/Roms/NES</code> by its file type, and nothing
+      already on the card is erased. Needs firmware 2.8.0 or newer.</p>
+    <ol>
+      <li>Plug the board in. Leave it on the game list (or open <em>Setup → Transfer games (USB)</em>).</li>
+      <li>Close anything else using the board's port (Arduino serial monitor, another tab).</li>
+      <li>Click <strong>Connect</strong> and pick the board's port.</li>
+      <li>Drop games below. About 13 seconds per MB.</li>
+    </ol>
+    <div class="row">
+      <button class="btn" id="connect">Connect</button>
+      <button class="btn" id="disconnect" hidden>Done</button>
+      <span id="status">Not connected.</span>
+    </div>
+    <div class="row" id="opts" hidden>
+      <label>Save games to <select id="dest"><option value="auto">Automatic (by file type)</option></select></label>
+      <label>Cheat files (.cht) are for <select id="chtsys"><option value="gb">Game Boy</option><option value="gbc">Game Boy Color</option><option value="nes">NES</option></select></label>
+    </div>
+    <div id="drop" class="off">Drop .gb, .gbc, .nes or .cht files here, or click to choose them<input type="file" id="pick" multiple hidden></div>
+    <ul id="queue"></ul>
+
+    <div class="demo" id="demos">
+      <h3>Demo ROMs</h3>
+      <p class="sub">Something to test with: an original H@N demo, free to share, for each system. Intro, a spinning
+        wireframe H@N, cubes, a dot ball, a pyramid with an orbiting H@N, a cube you spin with the D-pad, a 4D tesseract,
+        a raster wobble with a sine scroller, and an input test. Every scene has its own starfield. A = next scene,
+        B = next tune (five chiptunes), SELECT / START = recolor the shape / the H@N, D-pad = spin.</p>
+      <div class="shots">
+        <img src="images/demo-gbc.gif" width="320" height="288" alt="The Game Boy Color demo: intro, wireframe, cubes, dot ball, pyramid, D-pad cube, tesseract, scroller, input test">
+        <img src="images/demo-nes.gif" width="256" height="224" alt="The NES demo">
+      </div>
+      <div class="row">
+        <button class="btn" id="sendDemos" disabled>Send the demos to my board</button>
+        <span class="sub" style="margin:0">Connect first. They go to <code>/Roms/GB</code>, <code>/Roms/GBC</code> and <code>/Roms/NES</code>.</span>
+      </div>
+      <p class="sub" style="margin:8px 0 0">Or download: <a href="demos/HAN-DEMO.gb">HAN-DEMO.gb</a> ·
+        <a href="demos/HAN-DEMO.gbc">HAN-DEMO.gbc</a> · <a href="demos/HAN-DEMO.nes">HAN-DEMO.nes</a> ·
+        <a href="demos/HAN-DEMO-ROMS.zip">all three (.zip)</a>. They run in other emulators too.</p>
+    </div>
+  </section>
+
+  <dialog id="clash">
+    <p><strong id="clashName"></strong> is already on the card.</p>
+    <label><input type="checkbox" id="clashAll"> Do the same for the rest</label>
+    <div class="btns">
+      <button class="btn" value="replace">Replace it</button>
+      <button class="btn" value="both">Keep both</button>
+      <button class="btn" value="skip">Skip</button>
+    </div>
+  </dialog>
+
+  <h3>How to flash</h3>
+  <ol>
+    <li>Use <strong>Chrome or Edge on a computer</strong> (Windows, Mac, Linux or ChromeOS). Phones and Firefox/Safari can't flash.</li>
+    <li>Plug the board in with a USB cable that carries data (some cables only charge).</li>
+    <li>Click one of the Install buttons above and pick the board's port in the list
+      (often <code>USB-SERIAL CH340</code> or <code>CP210x</code>). If no port shows up, install the
+      <a href="https://www.wch-ic.com/downloads/CH341SER_ZIP.html">CH340 driver</a> and try again.</li>
+    <li>Choose <strong>Erase</strong> the first time you flash, then <strong>Install</strong>. It takes about a minute.</li>
+    <li>If it can't connect, hold the board's <strong>BOOT</strong> button, tap <strong>RST</strong>, release BOOT and click Install again.</li>
+    <li>When it's done, press RST (or unplug and replug). The H@N boot screen appears.</li>
+  </ol>
+
+  <h3>Then set up the SD card</h3>
+  <p>Format a microSD card as FAT32 and make <code>/Roms/GB</code>, <code>/Roms/GBC</code> and <code>/Roms/NES</code>.
+  Put your own game files in them (<code>.gb</code>, <code>.gbc</code>, <code>.nes</code>); sub-folders are fine.
+  Cheats go in <code>/CHEATS/GB</code>, <code>/CHEATS/GBC</code> and <code>/CHEATS/NES</code>:
+  <a href="cheats/HAN-CHEATS-GB-GBC-NES.zip">download the ready-made cheat pack</a> (2,572 games) and unzip it to the root of the card.
+  The full guide is in the <a href="https://github.com/hackatnight/HAN-CYD-GBC#readme">README on GitHub</a>.</p>
+
+  <h3>Prefer the command line?</h3>
+  <p>Download a <code>.bin</code> from the <a href="https://github.com/hackatnight/HAN-CYD-GBC/tree/main/docs/firmware">firmware folder</a> and run:</p>
+  <p><code>esptool.py --chip esp32 --baud 921600 write_flash 0x0 HAN-CYD-GBC-BT.bin</code></p>
+</main>
+<script type="module">
+import { BAUD, HnxLink, targetFor, numbered, romFolders } from './send.js';
+const $ = id => document.getElementById(id);
+let port = null, link = null, busy = false, clashRule = null;
+const status = (t, err = false) => { $('status').textContent = t; $('status').className = err ? 'err' : ''; };
+const connected = on => {
+  $('connect').hidden = on; $('disconnect').hidden = !on; $('opts').hidden = !on;
+  $('drop').classList.toggle('off', !on);
+  $('sendDemos').disabled = !on;
+};
+
+if (!('serial' in navigator)) {
+  $('connect').disabled = true;
+  status('This browser can\'t talk to USB devices. Use Chrome or Edge on a computer.', true);
+}
+
+// ---- board tools ---------------------------------------------------------
+// They borrow the port the same way the flasher does: the monitor lets go, the tool
+// talks, and the monitor gets it back. If the Send-games section is already holding a
+// link, that one is reused rather than fighting it for the port.
+const toolState = $('toolState');
+
+async function withLink(fn) {
+  if (link) return fn(link);
+  const hadMonitor = !!(window.hanSerial && window.hanSerial.isOpen());
+  if (hadMonitor) await window.hanSerial.release();
+  let p = null, l = null;
+  try {
+    p = await navigator.serial.requestPort();
+    await p.open({ baudRate: BAUD, bufferSize: 16384 });
+    try { await p.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+    l = new HnxLink(p.readable, p.writable);
+    l.onNoise = x => { if (window.hanSerial) window.hanSerial.log(x + '\n'); };
+    await l.hello();
+    return await fn(l);
+  } finally {
+    if (l) await l.release();
+    // hand the open port to the monitor, so its log keeps running afterwards
+    if (p) setTimeout(() => { if (window.hanSerial) window.hanSerial.attach(p, BAUD); }, 300);
+  }
+}
+
+function boardTool(id, cmd, label, confirmText) {
+  const btn = $(id);
+  if (!btn) return;
+  btn.onclick = async () => {
+    if (busy) { toolState.textContent = 'busy'; return; }
+    if (confirmText && !confirm(confirmText)) return;
+    const was = btn.textContent;
+    btn.textContent = 'working...';
+    toolState.textContent = '';
+    try {
+      const reply = await withLink(l => l.command(cmd, 8000));
+      // a command that restarts the board may never answer; that is not a failure
+      toolState.textContent = label(reply);
+    } catch (e) {
+      toolState.textContent = /stopped answering|disconnected/i.test(e.message) && /DEFAULTS|REBOOT/.test(cmd)
+        ? 'sent - the board is restarting' : 'failed: ' + e.message;
+    }
+    btn.textContent = was;
+  };
+}
+
+boardTool('tool-info', 'INFO', () => 'printed above');
+boardTool('tool-calclr', 'CALCLR', () => 'cleared - calibrate it again on the board');
+boardTool('tool-defaults', 'DEFAULTS', () => 'cleared - the board is restarting',
+  'Clear every setting on the board and restart it?\n\nGames, saves and cheats on the SD card are not touched.');
+boardTool('tool-rmdemos', 'RMDEMOS', r => {
+  const n = Number((r.match(/^OK (\d+)/) || [])[1] || 0);
+  return n ? `removed ${n} demo file${n === 1 ? '' : 's'}` : 'no demo games on the card';
+}, 'Remove the bundled demo games from the SD card?');
+boardTool('tool-reboot', 'REBOOT', () => 'restarting');
+
+$('connect').onclick = async () => {
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: BAUD, bufferSize: 16384 });
+    try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+    link = new HnxLink(port.readable, port.writable);
+    // Show whatever the board prints in the serial monitor, even though the transfer
+    // owns the port, so a transfer that goes wrong leaves the board's own account of it
+    // on screen instead of nothing.
+    link.onNoise = l => { if (window.hanSerial) window.hanSerial.log(l + '\n'); };
+    status('Connecting... (if the board restarts, this takes a few seconds)');
+    const info = await link.hello();
+    const folders = await romFolders(link);
+    const dest = $('dest');
+    dest.length = 1;
+    for (const f of folders) dest.add(new Option(f, f));
+    status(`Connected to H@N-CYD-GBC ${info.version} (${info.build === 'BT' ? 'Bluetooth' : 'touch-only'} build` +
+           `${info.board ? ', ' + info.board : ''}), ` +
+           `${info.freeMB.toLocaleString()} MB free on the card.`);
+    connected(true);
+  } catch (e) {
+    status(e.message || String(e), true);
+    await closePort();
+  }
+};
+
+async function closePort() {
+  if (link) { await link.release(); link = null; }
+  if (port) { try { await port.close(); } catch (e) {} port = null; }
+  connected(false);
+}
+
+$('disconnect').onclick = async () => {
+  if (busy) return;
+  if (link) await link.bye();
+  await closePort();
+  status('Done. The board is back on the game list with the new games in it.');
+};
+
+const drop = $('drop');
+drop.onclick = () => $('pick').click();
+$('pick').onchange = e => { send([...e.target.files]); e.target.value = ''; };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); send([...e.dataTransfer.files]); };
+
+$('sendDemos').onclick = async () => {
+  if (!link || busy) return;
+  try {
+    const names = ['HAN-DEMO.gb', 'HAN-DEMO.gbc', 'HAN-DEMO.nes'];
+    const files = await Promise.all(names.map(async n => {
+      const r = await fetch('demos/' + n, { cache: 'no-cache' });
+      if (!r.ok) throw new Error('Could not download ' + n);
+      return new File([await r.blob()], n);
+    }));
+    await send(files);
+  } catch (e) {
+    status(e.message || String(e), true);
+  }
+};
+
+function askClash(path) {
+  if (clashRule) return Promise.resolve(clashRule);
+  const d = $('clash');
+  $('clashName').textContent = path;
+  $('clashAll').checked = false;
+  return new Promise(resolve => {
+    d.querySelectorAll('button').forEach(b => b.onclick = () => {
+      if ($('clashAll').checked) clashRule = b.value;
+      d.close();
+      resolve(b.value);
+    });
+    d.showModal();
+  });
+}
+
+async function send(files) {
+  if (!link || busy || !files.length) return;
+  busy = true; clashRule = null;
+  drop.classList.add('off');
+  const items = files.map(f => {
+    const li = document.createElement('li');
+    const to = targetFor(f.name, $('dest').value, $('chtsys').value);
+    li.innerHTML = '<span class="nm"></span><span class="to"></span><span class="st"></span><progress max="1" value="0"></progress>';
+    li.querySelector('.nm').textContent = f.name;
+    li.querySelector('.to').textContent = to ? 'to ' + to : 'not a .gb, .gbc, .nes or .cht file';
+    li.querySelector('.st').textContent = to ? 'waiting' : 'skipped';
+    $('queue').prepend(li);
+    return { f, to, li };
+  });
+  let sent = 0;
+  for (const it of items) {
+    if (!it.to) continue;
+    const st = it.li.querySelector('.st'), bar = it.li.querySelector('progress');
+    try {
+      let path = it.to;
+      if (await link.stat(path) !== null) {
+        const choice = await askClash(path);
+        if (choice === 'skip') { st.textContent = 'skipped'; continue; }
+        if (choice === 'both') {
+          let k = 2;
+          while (await link.stat(numbered(it.to, k)) !== null) k++;
+          path = numbered(it.to, k);
+          it.li.querySelector('.to').textContent = 'to ' + path;
+        }
+      }
+      const data = new Uint8Array(await it.f.arrayBuffer());
+      const t0 = performance.now();
+      st.textContent = 'sending';
+      await link.put(path, data, (done, total) => {
+        bar.value = total ? done / total : 1;
+        const kbs = done / 1024 / Math.max(0.001, (performance.now() - t0) / 1000);
+        st.textContent = `${Math.round(100 * done / total)}%  ${kbs.toFixed(0)} KB/s`;
+      });
+      bar.value = 1;
+      st.textContent = 'done'; st.className = 'st done';
+      sent++;
+    } catch (e) {
+      st.textContent = e.message; st.className = 'st fail';
+      const said = link ? link.takeNoise() : [];
+      if (said.length && window.hanSerial) {
+        window.hanSerial.log('--- the board printed this as the transfer failed ---\n' + said.join('\n') + '\n');
+      }
+      if (said.length || /stopped answering|disconnected/i.test(e.message)) {
+        st.textContent = e.message + ' - see the serial monitor below';
+      }
+      if (link && link.closed) { status('The board was disconnected.', true); await closePort(); break; }
+    }
+  }
+  busy = false;
+  if (link) {
+    drop.classList.remove('off');
+    status(`${sent} file${sent === 1 ? '' : 's'} sent. Drop more, or click Done to finish.`);
+  }
+}
+</script>
+<footer>
+  H@N-CYD-GBC by <a href="https://hackatnight.com">hackatnight.com</a> ·
+  <a href="https://github.com/hackatnight/HAN-CYD-GBC">source on GitHub</a> ·
+  flashing by <a href="https://github.com/espressif/esptool-js">esptool-js</a>
+</footer>
+  </div>
+  <div class="statusbar">
+    <span>- ready -</span>
+    <span>firmware <span id="verFoot">-</span> &nbsp;//&nbsp; <span id="imgCount">-</span> board images</span>
+  </div>
+</div>
+
+<script>
+// ---- board pickers -------------------------------------------------------
+// One install button per group; the dropdown next to it just points the button at a
+// different manifest.
+for (const id of ['tested', 'testing', 'untested']) {
+  const sel = document.getElementById('sel-' + id);
+  const btn = document.getElementById('fl-' + id);
+  if (!sel || !btn) continue;
+  const sync = () => btn.setAttribute('manifest', sel.value);
+  sel.addEventListener('change', sync);
+  sync();
+}
+
+// Boards nobody is testing are not rebuilt for every release, so each one can be on an
+// older firmware than the page header. Read the version out of the manifests rather
+// than writing it into the page, where it would go stale the first time that happened.
+// "Download .bin" hands over the merged image the same manifest would flash, so a
+// board can be programmed with esptool or kept for later without this page.
+for (const id of ['tested', 'testing', 'untested']) {
+  const sel = document.getElementById('sel-' + id);
+  const dl = document.getElementById('dl-' + id);
+  if (!sel || !dl) continue;
+  dl.addEventListener('click', async () => {
+    const was = dl.textContent;
+    dl.textContent = 'fetching...';
+    try {
+      const j = await (await fetch(sel.value, { cache: 'no-store' })).json();
+      const path = j.builds[0].parts[0].path;
+      const a = document.createElement('a');
+      a.href = 'firmware/' + path;
+      a.download = path;
+      document.body.appendChild(a); a.click(); a.remove();
+      dl.textContent = was;
+    } catch (e) {
+      dl.textContent = 'not available';
+      setTimeout(() => { dl.textContent = was; }, 2000);
+    }
+  });
+}
+
+(async function () {
+  // taken from the header rather than written in again, so there is only ever one
+  // place on this page that carries the current version
+  const hdr = (document.body.textContent.match(/Version (\d+\.\d+\.\d+)/) || [])[1] || '';
+  const opts = document.querySelectorAll('.pickrow select option');
+  await Promise.all([...opts].map(async (o) => {
+    try {
+      const r = await fetch(o.value, { cache: 'no-store' });
+      const v = (await r.json()).version;
+      if (v && v !== hdr) o.textContent += '  (firmware ' + v + ')';
+    } catch (e) { /* leave the label alone */ }
+  }));
+})();
+
+// ---- serial monitor ------------------------------------------------------
+// Flashing needs the same port, so the monitor lets go of it the moment a flash
+// starts; otherwise the install button finds the port busy and fails with nothing
+// useful on screen.
+(function () {
+  const logEl = document.getElementById('serialLog');
+  const stateEl = document.getElementById('serialState');
+  const bConnect = document.getElementById('serConnect');
+  const bDisconnect = document.getElementById('serDisconnect');
+  const bCopy = document.getElementById('serCopy');
+  const bClear = document.getElementById('serClear');
+  const baudEl = document.getElementById('serBaud');
+  if (!logEl) return;
+
+  let port = null, reader = null, closing = false;
+
+  const setState = (text, cls) => { stateEl.textContent = text; stateEl.className = cls || ''; };
+  const write = (text) => {
+    const atBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
+    logEl.textContent += text;
+    if (logEl.textContent.length > 200000) logEl.textContent = logEl.textContent.slice(-150000);
+    if (atBottom) logEl.scrollTop = logEl.scrollHeight;
+  };
+
+  if (!('serial' in navigator)) {
+    setState('needs Chrome or Edge on a computer', 'err');
+    bConnect.disabled = true;
+  }
+
+  async function disconnect() {
+    closing = true;
+    try { if (reader) await reader.cancel(); } catch (e) {}
+    try { if (port) await port.close(); } catch (e) {}
+    reader = null; port = null; closing = false;
+    bConnect.disabled = false; bDisconnect.disabled = true;
+    setState('not connected');
+  }
+
+  // Opening a port and choosing one are separate on purpose: after a flash the page
+  // already holds a port, and asking for one again from a timer would be refused -
+  // browsers only allow the picker during a click.
+  async function attach(p, baud) {
+    port = p;
+    try {
+      await port.open({ baudRate: Number(baud) });
+    } catch (e) {
+      if (!(e && String(e).includes('already open'))) {
+        setState('could not open: ' + (e && e.message ? e.message : e), 'err');
+        port = null;
+        return;
+      }
+    }
+    bConnect.disabled = true; bDisconnect.disabled = false;
+    setState('connected at ' + baud, 'on');
+    write('\n--- connected at ' + baud + ' ---\n');
+    const decoder = new TextDecoder();
+    try {
+      reader = port.readable.getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value) write(decoder.decode(value, { stream: true }));
+      }
+    } catch (e) {
+      if (!closing) { setState('lost the connection', 'err'); write('\n--- ' + e + ' ---\n'); }
+    }
+    try { reader && reader.releaseLock(); } catch (e) {}
+    if (!closing) await disconnect();
+  }
+
+  bConnect.addEventListener('click', async () => {
+    let chosen;
+    try { chosen = await navigator.serial.requestPort(); }
+    catch (e) { setState('no port chosen'); return; }
+    await attach(chosen, baudEl.value);
+  });
+
+  bDisconnect.addEventListener('click', disconnect);
+  bClear.addEventListener('click', () => { logEl.textContent = ''; });
+  bCopy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(logEl.textContent); setState('copied', 'on'); }
+    catch (e) { setState('could not copy - select the text instead', 'err'); }
+  });
+
+  // the flasher drives the monitor: it needs the port while it works, and the boot
+  // log straight afterwards is the most useful thing on the screen
+  // Typed commands go out on the port the monitor already holds, so no second
+  // connection is needed and the reply lands in the log above.
+  async function sendLine(text) {
+    if (!port || !port.writable) { setState('not connected', 'err'); return false; }
+    const w = port.writable.getWriter();
+    try { await w.write(new TextEncoder().encode(text + '\n')); write('> ' + text + '\n'); }
+    catch (e) { write('--- could not send: ' + (e && e.message ? e.message : e) + ' ---\n'); return false; }
+    finally { w.releaseLock(); }
+    return true;
+  }
+  const cmdForm = document.getElementById('serCmdRow'), cmdIn = document.getElementById('serCmd');
+  if (cmdForm) cmdForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = cmdIn.value.trim();
+    if (v && await sendLine(v)) cmdIn.value = '';
+  });
+
+  window.hanSerial = {
+    release: disconnect,
+    isOpen: () => !!port,
+    log: write,
+    send: sendLine,
+    state: setState,
+    // the flasher hands over the port it already opened, so no picker is needed
+    attach: (p, baud) => { baudEl.value = String(baud || 921600); return attach(p, baud || 921600); },
+  };
+})();
+</script>
+
+<script type="module">
+// The flashing itself, so the page owns every step of it: no dialogs to click
+// through, an erase that happens only when asked for, and all of it reported in the
+// serial monitor rather than in a box over the top of the page.
+import { ESPLoader, Transport } from 'https://cdn.jsdelivr.net/npm/esptool-js@0.5.6/+esm';
+
+const erase = document.getElementById('eraseFirst');
+const log = (t) => window.hanSerial && window.hanSerial.log(t);
+const say = (t, cls) => window.hanSerial && window.hanSerial.state(t, cls);
+
+let busy = false;
+
+// esptool-js wants each image as a binary string, one character per byte - hand it a
+// Uint8Array and it fails inside writeFlash with "t.charCodeAt is not a function".
+// Built in chunks because String.fromCharCode is given one argument per byte and a
+// megabyte of them at once overflows the stack.
+function toBinaryString(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return out;
+}
+
+async function flash(getFiles, btn, title) {
+  if (busy) return;
+  busy = true;
+  const was = btn.textContent;
+  btn.textContent = 'flashing...';
+  document.querySelectorAll('.pickrow .btn').forEach((b) => (b.disabled = true));
+
+  let transport = null;
+  try {
+    // the monitor has to let go: the chip can only talk to one of us at a time
+    if (window.hanSerial && window.hanSerial.isOpen()) await window.hanSerial.release();
+
+    log('\n--- ' + title + ' ---\n');
+    const fileArray = await getFiles();
+    for (const f of fileArray)
+      log('0x' + f.address.toString(16).padStart(6, '0') + '  ' + f.name + '  ' +
+          f.data.length.toLocaleString() + ' bytes\n');
+    const port = await navigator.serial.requestPort();
+    transport = new Transport(port, true);
+    const loader = new ESPLoader({
+      transport, baudrate: 921600, debugLogging: false,
+      terminal: { clean() {}, writeLine: (d) => log(d + '\n'), write: (d) => log(d) },
+    });
+
+    say('connecting', '');
+    const chip = await loader.main();
+    log('\nconnected to ' + chip + '\n');
+
+    if (erase && erase.checked) {
+      say('erasing', '');
+      log('erasing the whole flash, this takes a while...\n');
+      await loader.eraseFlash();
+      log('erased\n');
+    }
+
+    say('writing', '');
+    let last = -1;
+    await loader.writeFlash({
+      fileArray: fileArray.map((f) => ({ data: f.data, address: f.address })),
+      flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep',
+      eraseAll: false, compress: true,
+      reportProgress: (i, written, total) => {
+        const pct = Math.floor((written / total) * 100);
+        if (pct !== last && pct % 5 === 0) { log('  ' + pct + '%\n'); last = pct; }
+      },
+    });
+    log('written, restarting the board\n');
+    await loader.after('hard_reset');
+    say('done', 'on');
+
+    await transport.disconnect();
+    transport = null;
+    // straight back to listening on the same port, so the boot log lands here by itself
+    log('--- flashed, listening for the boot log ---\n');
+    setTimeout(() => window.hanSerial && window.hanSerial.attach(port, 921600), 500);
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') { say('no port chosen'); }
+    else { say('flashing failed', 'err'); log('\n--- ' + (e && e.message ? e.message : e) + ' ---\n'); }
+    try { if (transport) await transport.disconnect(); } catch (x) {}
+  } finally {
+    btn.textContent = was;
+    document.querySelectorAll('.pickrow .btn').forEach((b) => (b.disabled = false));
+    busy = false;
+  }
+}
+
+for (const id of ['tested', 'testing', 'untested']) {
+  const sel = document.getElementById('sel-' + id);
+  const btn = document.getElementById('fl-' + id);
+  if (!sel || !btn) continue;
+  btn.addEventListener('click', async () => {
+    const man = await (await fetch(sel.value, { cache: 'no-store' })).json();
+    const path = man.builds[0].parts[0].path;
+    flash(async () => {
+      const bytes = new Uint8Array(await (await fetch('firmware/' + path, { cache: 'no-store' })).arrayBuffer());
+      return [{ name: path, address: 0, data: toBinaryString(bytes) }];
+    }, btn, man.name + ' ' + man.version);
+  });
+}
+
+// ---- files from the user's computer --------------------------------------
+// Where a .bin goes depends on what it is, and a firmware built by the usual tools
+// says so in its name. Guess from that and let it be corrected: get an address wrong
+// and the board will not boot, which is recoverable but not obvious.
+const LOCAL_AT = [
+  [/^bootloader/i, 0x1000], [/^partitions?(-table)?\b/i, 0x8000],
+  [/^(boot_app0|ota_data_initial)/i, 0xe000], [/^(littlefs|spiffs)/i, 0x39C000],
+  [/(merged|combined|HAN-CYD-GBC)/i, 0x0],
+];
+const picker = document.getElementById('localFiles');
+const localBtn = document.getElementById('fl-local');
+const localList = document.getElementById('localList');
+if (picker && localBtn) {
+  picker.addEventListener('change', () => {
+    localList.textContent = '';
+    const files = [...picker.files];
+    files.forEach((f) => {
+      let at = 0x10000;                              // an app image, unless the name says otherwise
+      for (const [re, a] of LOCAL_AT) if (re.test(f.name)) { at = a; break; }
+      const row = document.createElement('div');
+      row.className = 'f';
+      const box = document.createElement('input');
+      box.value = '0x' + at.toString(16);
+      box.setAttribute('aria-label', 'address for ' + f.name);
+      const name = document.createElement('span');
+      name.textContent = f.name + '  (' + f.size.toLocaleString() + ' bytes)';
+      row.append(box, name);
+      localList.append(row);
+    });
+    localBtn.disabled = files.length === 0;
+  });
+
+  localBtn.addEventListener('click', () => {
+    const files = [...picker.files];
+    const boxes = [...localList.querySelectorAll('input')];
+    flash(async () => {
+      const out = [];
+      for (let i = 0; i < files.length; i++) {
+        const bytes = new Uint8Array(await files[i].arrayBuffer());
+        out.push({ name: files[i].name, address: parseInt(boxes[i].value, 16) || 0,
+                   data: toBinaryString(bytes) });
+      }
+      out.sort((a, b) => a.address - b.address);
+      return out;
+    }, localBtn, files.length + ' file(s) from your computer');
+  });
+}
+
+if (!('serial' in navigator)) {
+  document.querySelectorAll('.pickrow .btn').forEach((b) => {
+    if (b.id && b.id.startsWith('fl-')) { b.disabled = true; b.title = 'Needs Chrome or Edge on a computer'; }
+  });
+}
+</script>
+</body>
+</html>
